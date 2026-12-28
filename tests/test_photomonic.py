@@ -386,6 +386,41 @@ def test_auto_e_prudente(tmp_path):
     assert got["noite"]["exposure"] <= 0.15
 
 
+def _auto_values(path, a):
+    Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(path)
+    src = ce.load_image(path)
+    d = ce.diagnose(src)
+    b = ce.build_base(src, d, P["base"], True)
+    v = ce.auto_adjust(b, src, d)
+    plain = ce.render_look(b, [], d, P["auditoria"], stock=True).srgb
+    return v, plain, ce.render_look(b, [], d, P["auditoria"], stock=True, **v).srgb
+
+
+def test_auto_preserva_ceu_palido(tmp_path):
+    """Céu azul claro em cima, chão neutro embaixo: o céu não escurece nem fica cinza."""
+    rng = np.random.default_rng(1)
+    a = np.empty((400, 600, 3), np.float32)
+    a[:240] = (205, 224, 244)
+    a[240:] = 40 + 120 * rng.random((8, 30, 1), np.float32).repeat(20, 0).repeat(20, 1)
+    v, before, after = _auto_values(tmp_path / "ceu.png", a)
+    assert v["exposure"] >= 0 and abs(v["temperature"]) < 6
+
+    def sky(x):
+        return ce.linear_to_lab(ce.srgb_decode(x[40:180, 100:500]).astype(np.float32)).reshape(-1, 3).mean(0)
+
+    old, new = sky(before), sky(after)
+    assert new[0] > old[0] - 6 and new[2] < old[2] * 0.85
+
+
+def test_auto_escurece_so_quando_estourou(tmp_path):
+    """Fundo branco de estúdio não é estouro; uma foto lavada por inteiro é."""
+    studio = np.full((400, 600, 3), 255, np.float32)
+    studio[80:320, 150:450] = photo()[80:320, 150:450] * 0.8
+    assert _auto_values(tmp_path / "e.png", studio)[0]["exposure"] >= 0
+    washed = 175 + photo().astype(np.float32) * 0.4
+    assert _auto_values(tmp_path / "l.png", washed)[0]["exposure"] < 0
+
+
 @pytest.mark.parametrize("name", list(P["ajustes"]))
 def test_pre_ajustes_prontos(tmp_path, name):
     assert set(P["ajustes"][name]) <= set(ce.ADJUSTS)

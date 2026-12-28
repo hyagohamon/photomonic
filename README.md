@@ -1,6 +1,8 @@
 # Photomonic
 
-Editor de fotos para quem fotografa com iPhone e quer um acabamento profissional. Corrige o que o celular exagera, aplica o estilo que você escolher e exporta em lote. Tudo roda no seu computador: nenhuma foto é enviada para a internet.
+Editor de fotos para iPhone que **simula o visual de câmeras profissionais e clássicas**. Ele corrige o que o celular exagera, aplica o estilo da câmera que você escolher e exporta em lote. Tudo roda no seu computador: nenhuma foto é enviada para a internet.
+
+**Câmeras e filmes simulados:** Leica Q3, Hasselblad X2D, Ricoh GR III, Contax T2, Canon PowerShot G7 X Mark III, Fujifilm X100VI, Sony RX100 VII, digicam dos anos 2000 e filme CineStill 800T.
 
 ![Tela principal do Photomonic, com a foto original à esquerda e a editada à direita](docs/imagens/tela-principal.jpg)
 
@@ -8,7 +10,8 @@ Editor de fotos para quem fotografa com iPhone e quer um acabamento profissional
 
 - **Correção para iPhone:** reduz o efeito HDR, a nitidez artificial e os verdes fortes. A dose é medida em cada foto.
 - **Ajustes:** 15 controles de luz, cor, detalhe e efeitos, com modo automático e pré-ajustes.
-- **6 filtros e 9 câmeras:** independentes entre si. Use um, outro, os dois ou nenhum.
+- **Simulação de 9 câmeras e filmes:** cor, contraste, grão e brilho no estilo de cada modelo, com intensidade ajustável.
+- **6 filtros por situação:** Retrato, Golden, Editorial, Filme, Noite e P&B. Combine com uma câmera ou use sozinhos.
 - **Antes e depois:** divisória ou lado a lado, com zoom que mostra os mesmos pixels do arquivo exportado.
 - **Lote:** edite uma foto e copie só o que quiser para as outras.
 - **Exportação limpa:** JPEG, PNG ou TIFF de 16 bits, na resolução original e sem GPS, data ou modelo do aparelho.
@@ -44,11 +47,23 @@ O [guia de uso](docs/guia-de-uso.md) mostra cada tela em detalhe.
 
 ![A mesma foto com cada um dos seis filtros](docs/imagens/galeria-filtros.jpg)
 
-## Câmeras
+## Câmeras simuladas
+
+| Modelo | Visual simulado |
+|---|---|
+| **Leica Q3** | contraste forte, sombras densas |
+| **Hasselblad X2D** | cor natural, transição suave |
+| **Ricoh GR III** | azuis marcantes, contraste seco |
+| **Contax T2** | cara de filme, pele quente |
+| **CineStill 800T** (filme) | noite azulada, brilho vermelho em volta das luzes |
+| **Digicam anos 2000** | flash, cor viva, leve granulado |
+| **Canon PowerShot G7 X Mark III** | pele quente e rosada, flash suave |
+| **Fujifilm X100VI** | âmbar nas luzes, verdes fechados, azuis contidos |
+| **Sony RX100 VII** | neutra e nítida, fiel à cena |
 
 ![A mesma foto com cada uma das nove câmeras](docs/imagens/galeria-cameras.jpg)
 
-São interpretações do estilo de cada câmera ou filme, feitas com matemática de cor. Não são perfis oficiais, e este projeto não tem ligação com os fabricantes.
+A simulação reproduz o estilo de cada câmera ou filme com matemática de cor. Não usa perfis oficiais, não imita a óptica nem o sensor, e o projeto não tem ligação com os fabricantes.
 
 ## Formatos
 
@@ -60,7 +75,7 @@ São interpretações do estilo de cada câmera ou filme, feitas com matemática
 
 - Não abre ProRAW (`.DNG`) nem outros formatos RAW.
 - O mapa de ganho HDR do HEIC é ignorado. A saída é SDR.
-- O **Automático** segue regras simples e pode errar. Em foto clara com céu pálido, ele tende a escurecer demais e acinzentar o céu; nesse caso, volte Exposição e Matiz para zero.
+- O **Automático** segue regras simples e pode errar. Os valores ficam visíveis nos controles, para você corrigir.
 - Fotos grandes pedem memória. Nos testes, o pico foi de 1,4 GB com 24 MP e de 2,2 GB com 40 MP.
 - Os testes automáticos foram executados em Linux, com Python 3.12.
 
@@ -81,3 +96,7 @@ São interpretações do estilo de cada câmera ou filme, feitas com matemática
 **Localizador de rostos:** YuNet, do [OpenCV Zoo](https://github.com/opencv/opencv_zoo), licença MIT. O texto está em `localizador_rosto_LICENSE.txt`.
 
 Os nomes de câmeras e filmes são marcas dos seus respectivos donos.
+
+## Licença
+
+[MIT](LICENSE). As fotos e o localizador de rostos seguem as licenças indicadas nos créditos.

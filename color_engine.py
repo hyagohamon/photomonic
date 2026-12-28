@@ -1054,14 +1054,21 @@ def auto_adjust(base, src, diag):
         ev = min(ev, 0.12)               # noite continua noite
     if p99 > 95:
         ev = min(ev, 0.15)               # não estoura o que já está no limite
+    if ev < 0:
+        # Céu claro ou fundo branco não é erro de exposição. Só escurece se houver
+        # estouro de verdade (ou a foto toda lavada) e se o resto também estiver claro.
+        burnt = float(np.mean(L > 96))
+        content = float(np.median(L[L <= 94])) if (L <= 94).any() else 100.0
+        need = max(smoothstep(0.08, 0.30, burnt), smoothstep(42, 62, np.percentile(L, 10)))
+        ev = float(np.clip((58 - content) / 36, -0.3, 0)) * float(need)
     if src.faces:
         ev = max(ev, 0.0)                # nunca escurece gente porque a cena é clara
     if abs(ev) >= 0.05:
         out["exposure"] = round(ev / 0.05) * 0.05
     lift = 22 * out["exposure"]          # quanto a exposição sobe L*, aproximadamente
 
-    bright = float(np.mean(L + lift * 0.6 > 91))
-    out["highlights"] = -float(np.clip((bright - 0.02) * 260, 0, 45))
+    bright = float(np.mean(L + lift * 0.6 > 94))
+    out["highlights"] = -float(np.clip((bright - 0.02) * 200, 0, 30))
     top = float(p99) + lift * 0.5
     out["whites"] = float(np.clip((95 - top) * 4, 0, 40)) if not night and ev >= 0 else 0.0
 
@@ -1083,6 +1090,10 @@ def auto_adjust(base, src, diag):
     # resto de dominante nas áreas neutras; luz de fim de tarde é clima, não erro
     late = src.hour is not None and (16 <= src.hour <= 19 or 5 <= src.hour <= 7)
     neutral = (chroma < 11) & (L > 25) & (L < 92)
+    hue = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
+    sky = neutral & (L > 60) & (chroma > 3) & (hue > 200) & (hue < 290)
+    if (neutral & ~sky).mean() > 0.06:
+        neutral &= ~sky  # azul pálido com outros cinzas na cena é céu, não dominante
     if neutral.mean() > 0.06 and not late and not night:
         trust = 0.5 if src.faces else 1.0
         out["temperature"] = trust * float(np.clip(-lab[..., 2][neutral].mean() / 13 * 60, -16, 16))

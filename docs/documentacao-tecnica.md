@@ -164,7 +164,7 @@ python -m pip install pytest
 python -m pytest tests -q
 ```
 
-São 63 testes, que verificam, entre outros pontos:
+São 65 testes, que verificam, entre outros pontos:
 
 - gestão de cor: ida e volta com erro de até 1 nível, 16 bits, Display P3 e conferência com o LittleCMS;
 - pele: matiz e claridade estáveis em dez tons, em todos os looks coloridos;

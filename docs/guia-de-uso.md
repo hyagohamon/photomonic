@@ -111,7 +111,7 @@ A **Intensidade** vai de 0 a 150%. Se o efeito parecer forte, experimente algo e
 
 ## 4. Câmeras
 
-Funciona como os filtros, com miniaturas e intensidade próprias.
+Cada opção simula o visual de um modelo de câmera ou filme. Funciona como os filtros, com miniaturas e intensidade próprias.
 
 | Câmera | Estilo |
 |---|---|
@@ -210,9 +210,6 @@ Sim. O programa nunca reduz, amplia nem corta.
 
 **Por que uma foto aparece como "Duplicata"?**
 Ela é idêntica, byte a byte, a outra do mesmo lote. Só a primeira é exportada.
-
-**O céu ficou acinzentado depois do Automático.**
-Em fotos claras com céu pálido, ele tende a escurecer demais. Volte Exposição e Matiz para zero.
 
 **Como deixar a foto sem edição nenhuma?**
 Retire todas as etiquetas sob a foto. Só a conversão para sRGB continua.
