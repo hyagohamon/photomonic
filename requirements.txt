@@ -1,0 +1,11 @@
+# Versões com que o projeto foi testado (Python 3.12)
+numpy~=2.5.5
+opencv-python-headless~=5.1.0
+Pillow~=13.0.0
+scipy~=1.18.1
+tifffile>=2026.12.12
+imagecodecs>=2026.11.11
+customtkinter~=6.0.0
+# Opcional: leitura de .HEIC/.HEIF. Pode remover esta linha se não usar.
+pillow-heif~=1.9.0
+# Só para rodar os testes: pip install pytest
