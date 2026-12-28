@@ -6,6 +6,12 @@ Editor de fotos para iPhone que **simula o visual de câmeras profissionais e cl
 
 ![Tela principal do Photomonic, com a foto original à esquerda e a editada à direita](docs/imagens/tela-principal.jpg)
 
+## Antes e depois
+
+![Cinco retratos, com a foto original à esquerda e a editada à direita](docs/imagens/antes-depois-pessoas.jpg)
+
+O Photomonic muda luz, cor e textura. Ele não altera o rosto nem o corpo de ninguém.
+
 ## O que ele faz
 
 - **Correção para iPhone:** reduz o efeito HDR, a nitidez artificial e os verdes fortes. A dose é medida em cada foto.
@@ -47,6 +53,8 @@ O [guia de uso](docs/guia-de-uso.md) mostra cada tela em detalhe.
 
 ![A mesma foto com cada um dos seis filtros](docs/imagens/galeria-filtros.jpg)
 
+![O mesmo retrato com cada um dos seis filtros](docs/imagens/pessoa-filtros.jpg)
+
 ## Câmeras simuladas
 
 | Modelo | Visual simulado |
@@ -62,6 +70,8 @@ O [guia de uso](docs/guia-de-uso.md) mostra cada tela em detalhe.
 | **Sony RX100 VII** | neutra e nítida, fiel à cena |
 
 ![A mesma foto com cada uma das nove câmeras](docs/imagens/galeria-cameras.jpg)
+
+![O mesmo retrato com cada uma das nove câmeras](docs/imagens/pessoa-cameras.jpg)
 
 A simulação reproduz o estilo de cada câmera ou filme com matemática de cor. Não usa perfis oficiais, não imita a óptica nem o sensor, e o projeto não tem ligação com os fabricantes.
 
@@ -92,6 +102,7 @@ A simulação reproduz o estilo de cada câmera ou filme com matemática de cor.
 - Café: Rachel Michetti, CC0.
 - Gato: Stefan van der Walt, CC0.
 - Foguete: SpaceX, domínio público.
+- Retratos: Unsplash, publicados sob CC0 e obtidos do acervo [cc0pictures](https://github.com/cslr/cc0pictures). Não foram feitos com iPhone, por isso a correção para iPhone está desligada neles. As pessoas retratadas não têm ligação com o projeto. Arquivos: `photo-1477814670986-8d8dccc5640d`, `photo-1476901192299-9a86d0454988`, `photo-1477724902304-4d75535625a0`, `photo-1477571350665-5fcf74349fd8`, `photo-1477454695765-278a21413cfd`.
 
 **Localizador de rostos:** YuNet, do [OpenCV Zoo](https://github.com/opencv/opencv_zoo), licença MIT. O texto está em `localizador_rosto_LICENSE.txt`.
 
