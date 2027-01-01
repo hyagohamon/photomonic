@@ -34,7 +34,7 @@
 
 ![Tela inicial, com o botão Selecionar fotos](imagens/tela-inicio.jpg)
 
-- **Selecionar fotos** abre um ou mais arquivos.
+- **Selecionar fotos** abre um ou mais arquivos: fotos comuns (HEIC, JPEG, PNG e outras) e RAW, como o `.DNG` do iPhone. A [lista completa](../README.md#formatos) está no README.
 - **Adicionar pasta** inclui também as subpastas.
 - **Remover** e **Limpar fila** tiram fotos da lista, mas não apagam nada do computador.
 
@@ -207,6 +207,12 @@ Ao exportar uma versão com cada filtro ou câmera, cada uma ganha a sua pasta, 
 
 **A foto exportada tem a mesma resolução?**
 Sim. O programa nunca reduz, amplia nem corta.
+
+**O que muda ao editar um DNG (ProRAW)?**
+Ele guarda mais luz e cor que o HEIC, então aguenta ajustes fortes sem estragar. Em troca, demora mais: um arquivo de 48 MP levou cerca de 9 segundos para abrir nos testes.
+
+**O que é "prévia JPEG do RAW", escrito sob a foto?**
+O programa ainda não conhece essa câmera e usou a versão em JPEG que ela grava dentro do RAW. Dá para editar normalmente, mas sem a folga do RAW.
 
 **Por que uma foto aparece como "Duplicata"?**
 Ela é idêntica, byte a byte, a outra do mesmo lote. Só a primeira é exportada.

@@ -43,7 +43,7 @@ Dê dois cliques em `gerar_exe.bat`. O programa sai em `dist\Photomonic.exe`.
 
 ## Primeiros passos
 
-1. Clique em **Selecionar fotos**. Prefira os originais em HEIC, porque o WhatsApp comprime as imagens.
+1. Clique em **Selecionar fotos**. Prefira os originais em HEIC ou DNG (ProRAW), porque o WhatsApp comprime as imagens.
 2. Edite no painel da direita: **Ajustes**, **Filtros** ou **Câmeras**.
 3. Clique em **Exportar**. Os originais nunca são alterados.
 
@@ -79,14 +79,20 @@ A simulação reproduz o estilo de cada câmera ou filme com matemática de cor.
 
 | Entrada | Saída |
 |---|---|
-| HEIC, HEIF, JPEG, PNG, TIFF, WebP e BMP, em 8 ou 16 bits | JPEG, PNG e TIFF de 16 bits, sempre em sRGB |
+| **Fotos:** HEIC, HEIF, HIF, JPEG, PNG, TIFF, WebP, AVIF, JPEG XL, JPEG 2000 e BMP | JPEG, PNG e TIFF de 16 bits, sempre em sRGB |
+| **RAW de celular:** DNG, incluindo o ProRAW do iPhone e o DNG da Samsung | |
+| **RAW de câmera:** CR2, CR3, CRW, NEF, NRW, ARW, SR2, RAF, ORF, RW2, RWL, PEF, SRW, 3FR, FFF, IIQ e X3F | |
+
+O RAW é revelado em 16 bits, com o brilho igualado ao da prévia que a câmera gravou no arquivo. Assim a edição parte da foto que você viu na tela, com mais folga de luz e cor.
 
 ## Limites conhecidos
 
-- Não abre ProRAW (`.DNG`) nem outros formatos RAW.
+- Testado com RAW de iPhone 15 Pro, Galaxy S24, Canon (CR2), Nikon, Sony, Panasonic e Ricoh. Os demais formatos RAW dependem do LibRaw e ainda não foram testados com fotos reais.
+- Quando a câmera é nova demais para o LibRaw, o programa usa a prévia JPEG gravada no RAW e avisa sob a foto ("prévia JPEG do RAW").
+- Correções de lente gravadas no RAW não são aplicadas.
 - O mapa de ganho HDR do HEIC é ignorado. A saída é SDR.
 - O **Automático** segue regras simples e pode errar. Os valores ficam visíveis nos controles, para você corrigir.
-- Fotos grandes pedem memória. Nos testes, o pico foi de 1,4 GB com 24 MP e de 2,2 GB com 40 MP.
+- Fotos grandes pedem memória. Nos testes, o pico foi de 1,4 GB com 24 MP, de 2,2 GB com 40 MP e de 3 GB com um ProRAW de 48 MP.
 - Os testes automáticos foram executados em Linux, com Python 3.12.
 
 ## Documentação
@@ -105,6 +111,8 @@ A simulação reproduz o estilo de cada câmera ou filme com matemática de cor.
 - Retratos: Unsplash, publicados sob CC0 e obtidos do acervo [cc0pictures](https://github.com/cslr/cc0pictures). Não foram feitos com iPhone, por isso a correção para iPhone está desligada neles. As pessoas retratadas não têm ligação com o projeto. Arquivos: `photo-1477814670986-8d8dccc5640d`, `photo-1476901192299-9a86d0454988`, `photo-1477724902304-4d75535625a0`, `photo-1477571350665-5fcf74349fd8`, `photo-1477454695765-278a21413cfd`.
 
 **Localizador de rostos:** YuNet, do [OpenCV Zoo](https://github.com/opencv/opencv_zoo), licença MIT. O texto está em `localizador_rosto_LICENSE.txt`.
+
+**Leitura de RAW:** [rawpy](https://github.com/letmaik/rawpy) (MIT) e [LibRaw](https://www.libraw.org/) (LGPL 2.1 ou CDDL 1.0), instalados à parte pelo `pip`.
 
 Os nomes de câmeras e filmes são marcas dos seus respectivos donos.
 

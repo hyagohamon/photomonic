@@ -26,10 +26,13 @@ from pathlib import Path
 os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 
 import cv2
+import imagecodecs
 import numpy as np
 import tifffile
 from PIL import Image, ImageCms, UnidentifiedImageError
 from scipy.interpolate import PchipInterpolator
+
+import raw_reader
 
 try:
     import pillow_heif
@@ -40,9 +43,11 @@ except ImportError:  # suporte opcional
 
 Image.MAX_IMAGE_PIXELS = 400_000_000
 
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
+HEIF = {".heic", ".heif", ".hif"}
+EXTENSIONS = {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".tif", ".tiff", ".webp", ".bmp",
+              ".avif", ".jxl", ".jp2"} | raw_reader.EXTENSIONS
 if pillow_heif:
-    EXTENSIONS |= {".heic", ".heif"}
+    EXTENSIONS |= HEIF
 
 THREADS = max(1, (os.cpu_count() or 2) - 1)  # sobra um núcleo para a interface
 cv2.setNumThreads(THREADS)
@@ -77,6 +82,10 @@ ADOBE_D50 = np.array(
     [[0.6097559, 0.2052401, 0.1492240],
      [0.3111242, 0.6256560, 0.0632197],
      [0.0194811, 0.0608902, 0.7448387]], np.float64)
+BT2020_D50 = np.array(
+    [[0.6734241, 0.1656411, 0.1251286],
+     [0.2790177, 0.6753402, 0.0456377],
+     [-0.0019300, 0.0299784, 0.7973330]], np.float64)
 P3_D50 = np.array(
     [[0.5151187, 0.2919778, 0.1571035],
      [0.2411892, 0.6922441, 0.0665668],
@@ -247,6 +256,35 @@ def _icc_curve(tag):
     raise ValueError("curva ICC desconhecida")
 
 
+def _soften_hdr(light):
+    """Comprime o que passa do branco, sem mexer nos tons abaixo de 60%."""
+    k = 0.6
+    return np.where(light <= k, light, k + (1 - k) * (1 - np.exp(-(light - k) / (1 - k))))
+
+
+def _pq_decode(v):
+    """Curva PQ (HDR10). O branco de referência, 203 nits, vira 1."""
+    p = np.asarray(v, np.float64) ** (1 / 78.84375)
+    nits = 10000 * (np.maximum(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p)) ** (1 / 0.1593017578125)
+    return _soften_hdr(nits / 203)
+
+
+def _hlg_decode(v):
+    """Curva HLG numa tela de 1000 nits, com o mesmo branco de referência."""
+    v = np.asarray(v, np.float64)
+    scene = np.where(v <= 0.5, v * v / 3, (np.exp((v - 0.55991073) / 0.17883277) + 0.28466892) / 12)
+    return _soften_hdr(1000 * scene ** 1.2 / 203)
+
+
+def _coded_space(primaries, transfer):
+    """Espaço declarado por códigos (AVIF, HEIF, JPEG XL), ou None se for sRGB."""
+    curves = {16: (_pq_decode, " HDR (PQ)"), 18: (_hlg_decode, " HDR (HLG)")}
+    spaces = {9: ("Rec. 2020", BT2020_D50), 11: ("Display P3", P3_D50), 12: ("Display P3", P3_D50)}
+    curve, suffix = curves.get(transfer, (srgb_decode, ""))
+    name, cols = spaces.get(primaries, ("sRGB", SRGB_D50))
+    return (name + (suffix or " (declarado)"), cols, curve) if suffix or cols is not SRGB_D50 else None
+
+
 def _to_srgb_matrix(colorants_d50):
     m = np.linalg.inv(SRGB_D50) @ colorants_d50
     m = m / m.sum(axis=1, keepdims=True)  # branco do perfil -> branco exato
@@ -354,8 +392,54 @@ def _read_tiff(data, meta):
         return a
 
 
+def _read_raw(data, meta):
+    try:
+        dev = raw_reader.develop(data)
+    except raw_reader.RawError as exc:
+        raise ImageError(str(exc)) from None
+    tags = dev.tags
+    meta["orientation"] = dev.orientation
+    meta["author"], meta["copyright"], meta["camera"] = (str(tags.get(c) or "") for c in (315, 33432, 272))
+    exif = tags.get(34665) if isinstance(tags.get(34665), dict) else {}
+    taken = str(exif.get("DateTimeOriginal") or tags.get(36867) or tags.get(306) or "")
+    if taken[11:13].isdigit():
+        meta["hour"] = int(taken[11:13])
+    if dev.curve:
+        meta["developed"] = ("RAW revelado", raw_reader.WIDE_TO_SRGB, dev.curve)
+    else:
+        meta["icc"] = dev.icc
+        meta["label"] = "prévia JPEG do RAW"
+        meta["notes"] = [f"RAW não revelado ({tags['motivo']}); usada a prévia JPEG de 8 bits que a câmera gravou"]
+    return dev.pixels
+
+
+def _read_jxl(data, meta):
+    info = imagecodecs.jpegxl_info(data)
+    a = imagecodecs.jpegxl_decode(data, index=0, numthreads=THREADS)
+    if a.dtype.kind == "f":
+        a = (np.clip(a.astype(np.float32), 0, 1) * 65535 + 0.5).astype(np.uint16)
+    primaries, transfer = int(info["primaries"] or 0), int(info["transfer"] or 0)
+    if primaries in (1, 9, 11) and transfer in (13, 16, 18):
+        space = _coded_space(primaries, transfer)
+        if space:
+            meta["assumed"] = space
+    elif info["iccprofile"]:
+        meta["icc"] = bytes(info["iccprofile"])
+    return a[..., None] if a.ndim == 2 else a
+
+
+def _nclx(data):
+    """(primárias, curva) declaradas no contêiner HEIF/AVIF."""
+    at = data.find(b"colrnclx")
+    return struct.unpack(">HH", data[at + 8:at + 12]) if at >= 0 and len(data) >= at + 12 else (1, 13)
+
+
 def _decode_pixels(path, data, meta):
     ext = path.suffix.lower()
+    if ext in raw_reader.EXTENSIONS:
+        return _read_raw(data, meta)
+    if ext == ".jxl":
+        return _read_jxl(data, meta)
     if ext in (".tif", ".tiff"):
         a = _read_tiff(data, meta)
         if a is not None:
@@ -374,10 +458,17 @@ def _decode_pixels(path, data, meta):
         if not meta["icc"]:
             if exif.get_ifd(0xA005).get(1) == "R03":
                 meta["assumed"] = ("Adobe RGB (pelo EXIF)", ADOBE_D50, lambda v: v ** 2.19921875)
-            elif (im.info.get("nclx_profile") or {}).get("color_primaries") == 12:
-                meta["assumed"] = ("Display P3 (nclx)", P3_D50, srgb_decode)
+            elif ext in HEIF or ext == ".avif":
+                space = _coded_space(*_nclx(data))
+                if space:
+                    meta["assumed"] = space
 
-        if ext in (".heic", ".heif"):
+        if ext == ".avif":
+            depth = imagecodecs.avif_info(data).get("bitspersample") or 8
+            if depth > 8:
+                a = imagecodecs.avif_decode(data, index=0, numthreads=THREADS)
+                return (a[..., None] if a.ndim == 2 else a) << (16 - depth)
+        if ext in HEIF:
             # o decodificador já aplica a rotação do contêiner
             meta["shown_orientation"] = int(im.info.get("original_orientation") or 1)
             meta["orientation"] = 1
@@ -424,7 +515,7 @@ def load_image(path):
         raise ImageError("arquivo corrompido ou em formato não reconhecido") from None
     except Exception as exc:
         raise ImageError(f"não foi possível ler a imagem ({exc})") from exc
-    notes = []
+    notes = meta.get("notes", [])
 
     # curva e matriz do espaço de origem
     curves, matrix, name = [srgb_decode] * 3, None, "sRGB (sem perfil embutido)"
@@ -437,12 +528,17 @@ def load_image(path):
             notes.append("Perfil ICC não suportado nesta profundidade; tratado como sRGB")
         else:
             notes.append("Perfil por tabela convertido pelo LittleCMS em 8 bits, intenção perceptual")
+    elif "developed" in meta:
+        name, matrix, curve = meta["developed"]
+        curves = [curve] * 3
     elif "assumed" in meta:
         name, cols, curve = meta["assumed"]
         curves, matrix = [curve] * 3, _to_srgb_matrix(cols)
     elif meta.get("lut"):
         notes.append("CMYK sem perfil: conversão aproximada")
 
+    if "label" in meta:
+        name = f"{meta['label']}, {name}"
     channels = a.shape[2]
     alpha = a[..., -1] if channels in (2, 4) else None
     color = a[..., :3] if channels >= 3 else np.repeat(a[..., :1], 3, axis=2)

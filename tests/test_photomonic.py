@@ -519,3 +519,117 @@ def test_heic(tmp_path):
     src = ce.load_image(tmp_path / "b.heic")
     assert src.bits == 16
     assert abs(ce.render_original(src).mean() - photo().mean() / 255) < 0.01
+
+
+# --------------------------------------------------------------------------
+# RAW e outros formatos
+# --------------------------------------------------------------------------
+def _dng(path, codec, scale=1.0, table=False, preview=True):
+    """DNG linear como o do iPhone: cena conhecida, matriz de cor e prévia JPEG."""
+    yy, xx = np.mgrid[0:480, 0:640]
+    scene = np.zeros((480, 640, 3))  # sRGB linear
+    patches = np.array([[.18, .18, .18], [.5, .1, .08], [.1, .3, .12], [.08, .15, .45], [.6, .5, .1], [.45, .28, .2]])
+    scene[:] = patches[(xx // 107) % 6] * (0.25 + 1.1 * yy / 480)[..., None]
+    scene = np.clip(scene, 0, 1)
+    color = np.array([[1.0, -0.35, -0.13], [-0.43, 1.30, 0.085], [-0.10, 0.25, 0.60]])  # XYZ -> câmera
+    srgb_d65 = np.array([[.4124564, .3575761, .1804375], [.2126729, .7151522, .0721750], [.0193339, .1191920, .9503041]])
+    camera = scene @ (color @ srgb_d65).T
+    neutral = color @ srgb_d65 @ np.ones(3)
+    raw = np.clip(camera / neutral.max() * scale, 0, 1)  # o branco da cena satura o sensor
+    neutral /= neutral.max()
+    extra = [(50706, 1, 4, bytes((1, 4, 0, 0)), True), (50708, 2, 0, "Teste", True),
+             (50721, 10, 9, [int(x) for v in color.ravel() for x in (round(v * 10000), 10000)], True),
+             (50728, 5, 3, [int(x) for v in neutral for x in (round(v * 10000), 10000)], True),
+             (50778, 3, 1, 21, True), (271, 2, 0, "Apple", True), (272, 2, 0, "iPhone Teste", True)]
+    if table:  # 12 bits com tabela, como o ProRAW dos iPhones 12 a 15
+        curve = (np.linspace(0, 1, 4096) ** 2 * 65535).round().astype(np.uint16)
+        pixels = (np.sqrt(raw) * 4095).round().astype(np.uint16)
+        extra.append((50712, 3, 4096, curve, True))
+    else:
+        pixels = (raw * 65535).round().astype(np.uint16)
+    extra.append((50717, 4, 3, [65535] * 3, True))
+    with tifffile.TiffWriter(path) as tif:
+        tif.write(pixels, photometric=34892, compression=codec, extratags=extra, metadata=None,
+                  planarconfig="contig", subifds=1 if preview else 0)
+        if preview:
+            shown = (ce.srgb_encode(np.clip(scene * 1.2, 0, 1)) * 255).round().astype(np.uint8)
+            shown = np.asarray(Image.fromarray(shown).convert("YCbCr"))  # o tifffile não converte
+            tif.write(shown, photometric="ycbcr", compression="jpeg", compressionargs={"level": 97},
+                      subfiletype=1, metadata=None)
+    return np.clip(scene * 1.2, 0, 1)
+
+
+@pytest.mark.parametrize("codec,scale,table", [
+    (None, 1.0, False),          # aberto pelo LibRaw
+    (None, 1.0, True),
+    ("jpegxl_dng", 1.0, False),  # aberto pelo leitor próprio
+    ("jpegxl_dng", 0.06, False)])
+def test_dng_cor_e_brilho(tmp_path, codec, scale, table):
+    f = tmp_path / "a.dng"
+    want = _dng(f, codec, scale, table)
+    src = ce.load_image(f)
+    assert src.icc == "RAW revelado" and src.bits == 16 and src.camera == "iPhone Teste"
+    assert src.linear.shape == want.shape and src.hour is None
+    lab = [cv2.cvtColor(ce.srgb_encode(np.clip(a, 0, 1)).astype(np.float32), cv2.COLOR_RGB2LAB)
+           for a in (src.linear, want)]
+    inner = np.s_[20:-20, 20:-20]
+    assert np.median(np.linalg.norm(lab[0][inner] - lab[1][inner], axis=2)) < 4
+
+
+def test_dng_sem_previa_e_lote(tmp_path):
+    _dng(tmp_path / "IMG_1.dng", "jpegxl_dng", preview=False)
+    assert ce.load_image(tmp_path / "IMG_1.dng").linear.max() > 0.5
+    out, info = batch.run_batch([tmp_path / "IMG_1.dng"], batch.Options(tmp_path), log=lambda s: None)
+    assert list(Path(out).rglob("IMG_1.jpg")), info
+
+
+def test_raw_sem_cor_confiavel_usa_a_previa(tmp_path, monkeypatch):
+    f = tmp_path / "a.dng"
+    _dng(f, "jpegxl_dng")
+
+    def fail(*_):
+        raise ce.raw_reader.RawError("teste")
+
+    monkeypatch.setattr(ce.raw_reader, "_linear_dng", fail)
+    with pytest.raises(ce.ImageError, match="teste"):
+        ce.load_image(f)  # prévia pequena demais para substituir a foto
+    big = np.zeros((1200, 1600, 3), np.uint8) + 120
+    monkeypatch.setattr(ce.raw_reader, "_tiff_preview", lambda pages: big)
+    monkeypatch.setattr(ce.raw_reader, "rawpy", None)
+    src = ce.load_image(f)
+    assert src.icc.startswith("prévia JPEG do RAW") and "não revelado (teste)" in src.notes[0]
+
+
+def test_raw_corrompido(tmp_path):
+    for name in ("a.dng", "b.cr3", "c.nef", "d.jxl", "e.avif"):
+        (tmp_path / name).write_bytes(b"II*\0" + b"lixo" * 500)
+        with pytest.raises(ce.ImageError):
+            ce.load_image(tmp_path / name)
+
+
+def test_curva_do_raw_e_monotona():
+    rng = np.random.default_rng(1)
+    for light, shown in ((rng.random(5000) ** 6, rng.random(5000)), (np.zeros(5000), np.zeros(5000)),
+                         (rng.random(5000) * 0.01, np.ones(5000)), (np.ones(5000), rng.random(5000))):
+        y = ce.raw_reader.match_curve(light, shown)(np.linspace(0, 1, 4096))
+        assert np.isfinite(y).all() and np.diff(y).min() > -1e-9 and y.min() >= 0 and y.max() <= 1
+
+
+@pytest.mark.parametrize("ext", ["avif", "jxl", "jp2", "jfif"])
+def test_formatos_novos(tmp_path, ext):
+    f, a = tmp_path / f"a.{ext}", photo(300, 400)
+    a = cv2.GaussianBlur(a, (0, 0), 2)
+    if ext == "jxl":
+        f.write_bytes(ce.imagecodecs.jpegxl_encode(a, lossless=True))
+    else:
+        Image.fromarray(a).save(f, {"avif": "AVIF", "jp2": "JPEG2000", "jfif": "JPEG"}[ext], quality=95)
+    got = ce.srgb_encode(np.clip(ce.load_image(f).linear, 0, 1)) * 255
+    assert np.abs(got - a).mean() < 2.5
+
+
+def test_curvas_hdr():
+    v = np.linspace(0, 1, 1024)
+    for curve in (ce._pq_decode, ce._hlg_decode):
+        y = curve(v)
+        assert y[0] < 1e-6 and np.diff(y).min() >= 0 and 0.99 < y.max() <= 1
+    assert abs(float(ce._pq_decode(0.5081)) - 100 / 203) < 0.005  # 100 nits

@@ -21,6 +21,7 @@
 | `preview.py` | Cálculo da prévia em uma thread própria |
 | `batch.py` | Estrutura das edições, processamento do lote e linha de comando |
 | `color_engine.py` | Leitura, perfis ICC, correções, looks e auditoria |
+| `raw_reader.py` | Revelação de RAW e DNG |
 | `exporter.py` | Gravação, validação de metadados, pranchas e relatório |
 | `presets.json` | Todos os números das correções, filtros, câmeras e pré-ajustes |
 | `localizador_rosto.onnx` | YuNet, que devolve a posição dos rostos |
@@ -34,6 +35,7 @@ flowchart LR
     V --> C[color_engine.py]
     B --> C
     B --> X[exporter.py]
+    C --> R[raw_reader.py]
     C --> P[(presets.json)]
 ```
 
@@ -55,6 +57,18 @@ O trabalho interno é em `float32`. Os valores fora do sRGB são preservados at�
 10. **Codificação** em sRGB. As saídas de 8 bits recebem *dithering*, para o céu liso não formar faixas.
 
 Sem filtro, câmera, ajustes e correção para iPhone, a foto recebe apenas a conversão para sRGB.
+
+## Leitura de RAW
+
+`raw_reader.develop` devolve a foto em 16 bits, linear, em gama ampla (ProPhoto), mais uma curva de tom.
+
+1. **Decodificação.** O LibRaw é tentado primeiro. Ele não abre DNG comprimido em JPEG XL, usado pelos iPhones 16 em diante e pelo Galaxy S24. Nesse caso, os pixels vêm do `tifffile` com `imagecodecs`, e a cor é calculada com as matrizes do próprio DNG, pelo procedimento da especificação da Adobe.
+2. **Brilho.** O RAW não traz o contraste da câmera. `match_curve` compara a distribuição de tons da luz medida com a da prévia JPEG embutida e monta uma curva crescente, com inclinação limitada. Sem prévia, vale uma curva padrão suave.
+3. **Plano B.** Se o LibRaw não tem a calibração de cor da câmera ou os dados não podem ser lidos, é usada a prévia JPEG, desde que tenha pelo menos 1500 px no maior lado. A tela e o relatório avisam.
+
+Não são aplicados os mapas de ganho locais (`ProfileGainTableMap`), responsáveis pelo efeito HDR do iPhone, nem as correções de lente (`OpcodeList`).
+
+AVIF, HEIF e JPEG XL em HDR (PQ ou HLG) são trazidos para SDR: o branco de referência de 203 nits é mantido e só o que passa de 60% dele é comprimido.
 
 ## Auditoria
 
@@ -164,12 +178,13 @@ python -m pip install pytest
 python -m pytest tests -q
 ```
 
-São 65 testes, que verificam, entre outros pontos:
+São 78 testes, que verificam, entre outros pontos:
 
 - gestão de cor: ida e volta com erro de até 1 nível, 16 bits, Display P3 e conferência com o LittleCMS;
 - pele: matiz e claridade estáveis em dez tons, em todos os looks coloridos;
 - cada controle de Ajustes, para os dois lados;
 - todas as combinações de filtro e câmera dentro da auditoria;
+- RAW: cor e brilho de um DNG sintético, com e sem JPEG XL, prévia ausente e arquivo corrompido;
 - lote: acentos no caminho, duplicatas, arquivo corrompido, cancelamento e metadados.
 
 ## Empacotamento
@@ -177,7 +192,7 @@ São 65 testes, que verificam, entre outros pontos:
 `gerar_exe.bat` instala as dependências e executa:
 
 ```
-python -m PyInstaller --noconfirm --clean --noconsole --onefile --name Photomonic --add-data "presets.json;." --add-data "localizador_rosto.onnx;." --collect-submodules imagecodecs --collect-all pillow_heif photomonic.py
+python -m PyInstaller --noconfirm --clean --noconsole --onefile --name Photomonic --add-data "presets.json;." --add-data "localizador_rosto.onnx;." --collect-submodules imagecodecs --collect-all pillow_heif --collect-all rawpy photomonic.py
 ```
 
 No Linux e no macOS, troque `;.` por `:.` nos dois `--add-data`. Um `presets.json` colocado ao lado do executável tem prioridade sobre o embutido.
